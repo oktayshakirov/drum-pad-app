@@ -44,10 +44,6 @@ After successfully installing those dependencies, open this project with any IDE
 - Install dependencies
 
 ```sh
-# Using npm
-npm install
-
-# OR using Yarn
 yarn install
 ```
 
@@ -61,20 +57,12 @@ cp .env.example .env
 - Start Metro bundler
 
 ```sh
-# Using npm
-npm start
-
-# OR using Yarn
 yarn start
 ```
 
 - Run on Android
 
 ```sh
-# Using npm
-npm run android
-
-# OR using Yarn
 yarn android
 ```
 
@@ -86,7 +74,7 @@ bundle install
 bundle exec pod install
 
 # Then run
-npm run ios
+yarn ios
 # OR
 yarn ios
 ```
@@ -104,8 +92,8 @@ After finishing all the customization, you can create a production build by runn
 cd android
 ./gradlew assembleRelease
 
-# OR using npm script
-npm run build:android
+# OR using the script
+yarn build:android
 ```
 
 ### iOS
@@ -115,8 +103,8 @@ npm run build:android
 cd ios
 xcodebuild -workspace ShapeBeats.xcworkspace -scheme ShapeBeats -configuration Release -destination generic/platform=iOS -archivePath ShapeBeats.xcarchive archive
 
-# OR using npm script
-npm run build:ios
+# OR using the script
+yarn build:ios
 ```
 
 ## Audio Assets
@@ -127,6 +115,15 @@ This app uses a custom audio asset loading system:
 - **iOS**: Audio files are bundled by Metro and accessed through React Native's asset resolution
 
 For more details, see [Audio Assets Documentation](./src/assets/sounds/README.md).
+
+## Checks
+
+```sh
+yarn typecheck
+yarn test
+```
+
+The tests load every sound pack and check that its files, pads and sound groups fit together. Both run on every push through GitHub Actions.
 
 ## Troubleshooting
 

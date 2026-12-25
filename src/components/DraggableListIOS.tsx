@@ -169,7 +169,7 @@ const DraggableListIOS: React.FC<DraggableListProps> = ({
   const horizontalPadding = getResponsiveSize(20, 140);
   const availableWidth = screenDimensions.width - horizontalPadding;
 
-  let itemSize;
+  let itemSize: number;
   if (numItems === 24) {
     const totalMarginWidth = (4 - 1) * ITEM_MARGIN;
     const baseItemSize = Math.floor((availableWidth - totalMarginWidth) / 4);
