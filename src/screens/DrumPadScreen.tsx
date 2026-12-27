@@ -1,5 +1,10 @@
 import React, {useState, useRef, useEffect, useCallback, useMemo} from 'react';
-import {View, StyleSheet, ImageBackground} from 'react-native';
+import {
+  View,
+  StyleSheet,
+  ImageBackground,
+  LayoutChangeEvent,
+} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import Pad from '../components/Pad';
 import CurrentPack from '../components/CurrentPack';
@@ -108,7 +113,17 @@ const DrumPadScreen: React.FC = () => {
   const blurType = getPackTheme(currentSoundPack) === 'dark' ? 'dark' : 'light';
 
   const controlsMaxWidth = getResponsiveMaxWidth(400, 800);
-  const gridMaxWidth = getResponsiveMaxWidth(400, 700);
+  // The pads are square and 4 rows high. On short screens, or once the ad
+  // banner is there, a full-width grid would cover the controls above it.
+  const [gridHeight, setGridHeight] = useState(0);
+  const padRowHeight = 4 * getResponsiveSize(0.33, 0.29);
+  const gridMaxWidth = Math.min(
+    getResponsiveMaxWidth(400, 700),
+    gridHeight > 0 ? gridHeight / padRowHeight : Infinity,
+  );
+  const handleGridLayout = useCallback((event: LayoutChangeEvent): void => {
+    setGridHeight(event.nativeEvent.layout.height);
+  }, []);
   const controlsMinHeight = getResponsiveSize(80, 120);
 
   const skeletonPadBorderRadius = getResponsiveSize(15, 20);
@@ -253,7 +268,7 @@ const DrumPadScreen: React.FC = () => {
             </View>
           </View>
 
-          <View style={styles.padGridContainer}>
+          <View style={styles.padGridContainer} onLayout={handleGridLayout}>
             {padsLoaded && visiblePads.length > 0 ? (
               <Reanimated.View
                 style={[

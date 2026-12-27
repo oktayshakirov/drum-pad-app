@@ -166,18 +166,20 @@ const Pad: React.FC<PadProps> = ({sound, soundPack, color, icon, title}) => {
   };
 
   const gesture = Gesture.Pan()
+    // changedTouches: only the finger that just went down or up. allTouches
+    // would replay the sound for a finger that is still resting on the pad.
     .onTouchesDown(event => {
-      event.allTouches.forEach(touch => {
+      event.changedTouches.forEach(touch => {
         runOnJS(handleTouchStart)(touch.id);
       });
     })
     .onTouchesUp(event => {
-      event.allTouches.forEach(touch => {
+      event.changedTouches.forEach(touch => {
         runOnJS(handleTouchEnd)(touch.id);
       });
     })
     .onTouchesCancelled(event => {
-      event.allTouches.forEach(touch => {
+      event.changedTouches.forEach(touch => {
         runOnJS(handleTouchEnd)(touch.id);
       });
     })
@@ -394,7 +396,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   titleBottomPhone: {
-    bottom: '20%',
+    bottom: '13%',
   },
   titleBottomTablet: {
     bottom: '25%',

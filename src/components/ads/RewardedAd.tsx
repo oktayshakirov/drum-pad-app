@@ -6,10 +6,14 @@ import {
 import {getAdUnitId, isGoogleMobileAdsInitialized} from './adConfig';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import AudioService from '../../services/AudioService';
+import {ownScreenClosed, ownScreenOpened} from './ownScreen';
 
 let rewardedAd: RewardedAd | null = null;
 let isAdLoaded = false;
 let rewardEarned = false;
+let retryCount = 0;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+const RETRY_DELAYS_MS = [5000, 15000, 30000, 60000];
 let adCompletionCallback:
   | ((success: boolean, rewardEarned: boolean) => void)
   | null = null;
@@ -23,6 +27,21 @@ async function updateRewardedAdShownTime() {
   } catch (error) {
     console.error('Failed to update rewarded ad shown time:', error);
   }
+}
+
+// Without a retry, one failed load (no network at start, for example) means no
+// pack can be unlocked with a video until the app is restarted.
+function retryLater() {
+  if (retryTimer) {
+    return;
+  }
+  const delay =
+    RETRY_DELAYS_MS[Math.min(retryCount, RETRY_DELAYS_MS.length - 1)];
+  retryCount++;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    initializeRewardedAd().catch(console.error);
+  }, delay);
 }
 
 export async function initializeRewardedAd() {
@@ -57,6 +76,7 @@ export async function initializeRewardedAd() {
 
   rewardedAd.addAdEventListener(RewardedAdEventType.LOADED, () => {
     isAdLoaded = true;
+    retryCount = 0;
   });
 
   rewardedAd.addAdEventListener(RewardedAdEventType.EARNED_REWARD, _reward => {
@@ -66,6 +86,7 @@ export async function initializeRewardedAd() {
   rewardedAd.addAdEventListener(AdEventType.OPENED, () => {});
 
   rewardedAd.addAdEventListener(AdEventType.CLOSED, async () => {
+    ownScreenClosed('rewarded');
     await updateRewardedAdShownTime();
 
     if (adCompletionCallback) {
@@ -81,6 +102,7 @@ export async function initializeRewardedAd() {
   });
 
   rewardedAd.addAdEventListener(AdEventType.ERROR, _error => {
+    ownScreenClosed('rewarded');
     if (adCompletionCallback) {
       adCompletionCallback(false, false);
       adCompletionCallback = null;
@@ -88,6 +110,7 @@ export async function initializeRewardedAd() {
 
     isAdLoaded = false;
     rewardEarned = false;
+    retryLater();
   });
 
   try {
@@ -117,8 +140,10 @@ export async function showRewardedAd(): Promise<{
 
     try {
       AudioService.markVideoAdPlayed();
+      ownScreenOpened('rewarded');
       rewardedAd!.show();
     } catch (error) {
+      ownScreenClosed('rewarded');
       adCompletionCallback = null;
       reject(error);
     }

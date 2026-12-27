@@ -4,9 +4,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {showInterstitial, initializeInterstitial} from './InterstitialAd';
 import {showAppOpenAd, loadAppOpenAd} from './AppOpenAd';
 import {initializeGoogleMobileAds} from './adConfig';
+import {isOwnScreenOpen, whileOwnScreen} from './ownScreen';
 
 const AD_INTERVAL_MS = 60000;
 const APP_OPEN_AFTER_AD_COOLDOWN_MS = 30000;
+const MIN_BACKGROUND_TIME_FOR_APP_OPEN_MS = 3000;
 
 const AD_TYPES = {
   INTERSTITIAL: 'interstitial',
@@ -113,6 +115,9 @@ export function useGlobalAds(disableAds?: boolean) {
   const appState = useRef(AppState.currentState);
   const lastAppStateChange = useRef(Date.now());
   const lastAdShownTime = useRef(0);
+  // Set only when the app is really left. Pulling down the notifications makes
+  // the app "inactive", and that must not bring up a full-screen ad.
+  const leftAppAt = useRef<number | null>(null);
 
   useEffect(() => {
     if (disableAds) {
@@ -127,6 +132,10 @@ export function useGlobalAds(disableAds?: boolean) {
         const now = Date.now();
         const timeSinceLastChange = now - lastAppStateChange.current;
         const timeSinceLastAd = now - lastAdShownTime.current;
+
+        if (nextAppState === 'background' && !isOwnScreenOpen()) {
+          leftAppAt.current = now;
+        }
 
         console.log(
           `useGlobalAds: App state change detected: ${appState.current} -> ${nextAppState}`,
@@ -161,11 +170,17 @@ export function useGlobalAds(disableAds?: boolean) {
             }
           }
 
+          const awayFor = leftAppAt.current ? now - leftAppAt.current : 0;
+          leftAppAt.current = null;
+
           console.log('Checking if app open ad can show...');
-          if (await canShowAd(AD_TYPES.APP_OPEN)) {
+          if (
+            awayFor >= MIN_BACKGROUND_TIME_FOR_APP_OPEN_MS &&
+            (await canShowAd(AD_TYPES.APP_OPEN))
+          ) {
             try {
               console.log('Showing app open ad...');
-              await showAppOpenAd();
+              await whileOwnScreen('appOpen', showAppOpenAd);
               await updateLastAdShownTime(AD_TYPES.APP_OPEN);
               lastAdShownTime.current = now;
               console.log('App open ad shown successfully');

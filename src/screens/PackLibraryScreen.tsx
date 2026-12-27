@@ -8,6 +8,7 @@ import {
   FlatList,
   ImageBackground,
   Alert,
+  useWindowDimensions,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
@@ -41,8 +42,13 @@ interface PackItemProps {
 
 const PackItem: React.FC<PackItemProps> = memo(
   ({item, isPlaying, onSelect, onPlayStop, isLocked}) => {
-    const packItemWidth = getResponsiveSize(170, 280);
     const packItemMargin = getResponsiveSize(10, 20);
+    const {width: screenWidth} = useWindowDimensions();
+    // Two columns: list padding left and right, plus the margins of both items
+    const packItemWidth = Math.min(
+      getResponsiveSize(170, 280),
+      (screenWidth - 2 * getResponsiveSize(10, 30)) / 2 - 2 * packItemMargin,
+    );
     const packItemMarginTop = getResponsiveSize(20, 25);
     const packImageHeight = getResponsiveSize(90, 150);
     const packImageBorderRadius = getResponsiveSize(15, 25);
@@ -132,6 +138,7 @@ const PackItem: React.FC<PackItemProps> = memo(
             </Text>
           </View>
           <ControlsButton
+            accessibilityLabel={isPlaying ? `Stop ${item.name}` : `Play ${item.name}`}
             variant="play"
             isPlaying={isPlaying}
             onPress={() => {
@@ -328,6 +335,17 @@ const PackLibraryScreen: React.FC = () => {
       await AudioService.stopDemo();
     }
   }, [playingPackId]);
+
+  // Also for the back button and the back swipe, which do not go through handleClose
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        setPlayingPackId(null);
+        AudioService.stopDemo();
+      },
+      [],
+    ),
+  );
 
   const handleClose = useCallback(async (): Promise<void> => {
     await cleanupDemo();

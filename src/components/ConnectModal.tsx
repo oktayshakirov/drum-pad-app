@@ -284,10 +284,12 @@ const ConnectModalContent: React.FC<ConnectModalProps> = ({
 
   return (
     <TouchableOpacity
+      accessible={false}
       style={styles.backdrop}
       activeOpacity={1}
       onPress={onClose}>
       <TouchableOpacity
+        accessible={false}
         style={[styles.sheet, {paddingBottom: insets.bottom + 8}]}
         activeOpacity={1}
         onPress={() => {}}>
@@ -297,6 +299,8 @@ const ConnectModalContent: React.FC<ConnectModalProps> = ({
           <Text style={styles.title}>Connect with Us</Text>
           <TouchableOpacity
             onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
             style={styles.closeButton}
             hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}>
             <Ionicons name="close" size={getResponsiveSize(24, 32)} color="#aaa" />

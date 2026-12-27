@@ -111,6 +111,7 @@ const Metronome: React.FC<MetronomeProps> = ({isPlaying, setIsPlaying}) => {
           },
         ]}>
         <ControlsButton
+          accessibilityLabel={isPlaying ? 'Stop metronome' : 'Start metronome'}
           variant="play"
           isPlaying={isPlaying}
           onPress={handleToggleMetronome}
@@ -145,6 +146,7 @@ const Metronome: React.FC<MetronomeProps> = ({isPlaying, setIsPlaying}) => {
         </View>
 
         <ControlsButton
+          accessibilityLabel="Metronome settings"
           variant="default"
           iconSrc={settingsIcon}
           onPress={handleSettingsPress}

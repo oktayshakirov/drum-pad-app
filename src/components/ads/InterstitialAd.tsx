@@ -2,6 +2,7 @@ import {InterstitialAd, AdEventType} from 'react-native-google-mobile-ads';
 import {getAdUnitId, isGoogleMobileAdsInitialized} from './adConfig';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import AudioService from '../../services/AudioService';
+import {ownScreenClosed, ownScreenOpened} from './ownScreen';
 
 let interstitial: InterstitialAd | null = null;
 let isAdLoaded = false;
@@ -74,6 +75,7 @@ export async function initializeInterstitial() {
   });
 
   interstitial.addAdEventListener(AdEventType.CLOSED, async () => {
+    ownScreenClosed('interstitial');
     await updateInterstitialAdShownTime();
 
     isShowingAd = false;
@@ -98,11 +100,13 @@ export async function showInterstitial() {
   try {
     isShowingAd = true;
     AudioService.markVideoAdPlayed();
+    ownScreenOpened('interstitial');
     await interstitial.show();
     isAdLoaded = false;
     isShowingAd = false;
   } catch (error) {
     console.error('Error showing Interstitial ad:', error);
+    ownScreenClosed('interstitial');
     isShowingAd = false;
     isAdLoaded = false;
     initializeInterstitial();

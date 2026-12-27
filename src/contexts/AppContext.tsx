@@ -5,7 +5,8 @@ import React, {
   useContext,
   useCallback,
 } from 'react';
-import {AudioContext} from 'react-native-audio-api';
+import {AppState as DeviceAppState, Platform} from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import AudioService from '../services/AudioService';
 import {SOUND_PACKS} from '../utils/soundUtils';
 import {soundPacks} from '../assets/sounds';
@@ -21,6 +22,8 @@ import {initializeRewardedAd} from '../components/ads/RewardedAd';
 import {initializeInterstitial} from '../components/ads/InterstitialAd';
 import {UnlockService} from '../services/UnlockService';
 import {useRevenueCat} from '../hooks/useRevenueCat';
+
+const LAST_PACK_KEY = 'lastSoundPack';
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
@@ -38,8 +41,7 @@ export const AppProvider: React.FC<AppProviderProps> = ({children}) => {
 
   const initializeAudioContext = useCallback(async (): Promise<void> => {
     try {
-      const context = new AudioContext();
-      AudioService.setAudioContext(context);
+      const context = AudioService.openEngine();
       await AudioService.waitForAndroidAudioReady();
       setState(prev => ({...prev, audioContext: context}));
 
@@ -49,11 +51,13 @@ export const AppProvider: React.FC<AppProviderProps> = ({children}) => {
         const unlockedPacks = UnlockService.getUnlockedPacks();
         if (unlockedPacks.size > 0) {
           const soundPackIds = Object.keys(SOUND_PACKS);
-          const firstUnlockedPack = soundPackIds.find(id =>
-            unlockedPacks.has(id),
-          );
-          if (firstUnlockedPack) {
-            setState(prev => ({...prev, currentSoundPack: firstUnlockedPack}));
+          const lastPack = await AsyncStorage.getItem(LAST_PACK_KEY);
+          const startPack =
+            lastPack && SOUND_PACKS[lastPack] && unlockedPacks.has(lastPack)
+              ? lastPack
+              : soundPackIds.find(id => unlockedPacks.has(id));
+          if (startPack) {
+            setState(prev => ({...prev, currentSoundPack: startPack}));
           }
         }
       } catch (error) {
@@ -108,6 +112,7 @@ export const AppProvider: React.FC<AppProviderProps> = ({children}) => {
 
         if (success) {
           setState(prev => ({...prev, currentSoundPack: newPackId}));
+          AsyncStorage.setItem(LAST_PACK_KEY, newPackId).catch(() => {});
 
           const pack = soundPacks[newPackId];
           if (pack?.bpm) {
@@ -156,6 +161,24 @@ export const AppProvider: React.FC<AppProviderProps> = ({children}) => {
   useEffect(() => {
     initializeAudioContext();
   }, [initializeAudioContext]);
+
+  // On iPhone the system does this, and the metronome may go on there.
+  useEffect(() => {
+    if (Platform.OS !== 'android') {
+      return;
+    }
+    const subscription = DeviceAppState.addEventListener('change', next => {
+      if (next === 'background') {
+        AudioService.pauseEngine();
+      } else if (next === 'active') {
+        AudioService.resumeEngine();
+      }
+    });
+    return () => {
+      subscription.remove();
+      AudioService.pauseEngine();
+    };
+  }, []);
 
   useEffect(() => {
     if (state.audioContext && state.currentSoundPack) {

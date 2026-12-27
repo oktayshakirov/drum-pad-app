@@ -125,7 +125,7 @@ export class UnlockService {
       isUnlocked,
       canGetFreeUnlock,
       hasRewardedAd,
-      hoursUntilFreeUnlock: Math.round(hoursUntilFreeUnlock),
+      hoursUntilFreeUnlock: Math.ceil(hoursUntilFreeUnlock),
     };
   }
 

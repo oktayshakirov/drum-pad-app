@@ -42,6 +42,7 @@ const ChannelSwitch = forwardRef<ChannelSwitchRef, ChannelSwitchProps>(
       <View style={styles.container}>
         <ControlsButton
           ref={buttonRef}
+          accessibilityLabel={`Channel ${currentChannel}`}
           variant="control"
           label={currentChannel}
           size={buttonSize}

@@ -5,6 +5,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   Image,
+  ScrollView,
   Dimensions,
   ImageBackground,
 } from 'react-native';
@@ -29,7 +30,10 @@ import {useRevenueCat} from '../hooks/useRevenueCat';
 import {triggerPlatformHaptic} from '../utils/haptics';
 import {getResponsiveSize} from '../utils/deviceUtils';
 
-const {width: screenWidth} = Dimensions.get('window');
+const {width: screenWidth, height: screenHeight} = Dimensions.get('window');
+// iPhone SE and small Androids: otherwise the unlock button covers the demo's
+// play button.
+const short = screenHeight < 700;
 
 interface ModalHeaderProps {
   onClose: () => void;
@@ -113,14 +117,14 @@ const SoundPackDetailScreen: React.FC = () => {
   const packNameFontSize = getResponsiveSize(28, 40);
   const packGenreFontSize = getResponsiveSize(18, 24);
   const packGenreMarginBottom = getResponsiveSize(20, 30);
-  const statsMarginTop = getResponsiveSize(20, 30);
-  const statsMarginBottom = getResponsiveSize(30, 40);
+  const statsMarginTop = short ? 8 : getResponsiveSize(20, 30);
+  const statsMarginBottom = short ? 10 : getResponsiveSize(30, 40);
   const statsPaddingH = getResponsiveSize(20, 32);
   const statLabelFontSize = getResponsiveSize(14, 22);
   const statValueFontSize = getResponsiveSize(20, 32);
   const lockBadgeIconFontSize = getResponsiveSize(16, 26);
   const playButtonSize = getResponsiveSize(60, 80);
-  const playButtonMarginTop = getResponsiveSize(20, 30);
+  const playButtonMarginTop = short ? 6 : getResponsiveSize(20, 30);
   const playButtonMarginBottom = getResponsiveSize(10, 15);
   const bottomButtonPaddingBottom = getResponsiveSize(20, 30);
   const bottomButtonPaddingH = getResponsiveSize(20, 32);
@@ -136,9 +140,9 @@ const SoundPackDetailScreen: React.FC = () => {
   const currentPackRadius = getResponsiveSize(20, 26);
   const currentPackMarginBottom = getResponsiveSize(20, 30);
   const currentPackFontSize = getResponsiveSize(16, 20);
-  const coverMarginBottom = getResponsiveSize(25, 35);
+  const coverMarginBottom = short ? 14 : getResponsiveSize(25, 35);
   const coverBorderRadius = getResponsiveSize(20, 28);
-  const coverWidthMultiplier = getResponsiveSize(0.95, 0.7125);
+  const coverWidthMultiplier = short ? 0.74 : getResponsiveSize(0.95, 0.7125);
 
   const isCurrentPack = useCallback((): boolean => {
     return currentSoundPack === packId;
@@ -152,6 +156,24 @@ const SoundPackDetailScreen: React.FC = () => {
       setIsLoadingAd(false);
     }
   }, [packId, isLifetime]);
+
+  // A video can finish loading while this screen is open
+  useEffect(() => {
+    if (!packId || isUnlocked || isLoadingAd) {
+      return;
+    }
+    const timer = setInterval(() => {
+      setUnlockStatus(prev => {
+        const next = UnlockService.getUnlockStatus(packId);
+        return prev?.hasRewardedAd === next.hasRewardedAd &&
+          prev?.canGetFreeUnlock === next.canGetFreeUnlock &&
+          prev?.hoursUntilFreeUnlock === next.hoursUntilFreeUnlock
+          ? prev
+          : next;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [packId, isUnlocked, isLoadingAd]);
 
   const cleanupDemo = useCallback(async (): Promise<void> => {
     if (isPlaying) {
@@ -322,7 +344,10 @@ const SoundPackDetailScreen: React.FC = () => {
       return 'No video ads available. Try once for free!';
     }
 
-    return `No video ads available. Try again in ${unlockStatus?.hoursUntilFreeUnlock} hours.`;
+    const hours = unlockStatus?.hoursUntilFreeUnlock ?? 0;
+    return `No video ads available. Try again in ${hours} ${
+      hours === 1 ? 'hour' : 'hours'
+    }.`;
   };
 
   if (!pack || !pack.sounds || !pack.padConfig || !pack.soundGroups) {
@@ -353,7 +378,10 @@ const SoundPackDetailScreen: React.FC = () => {
                   paddingTop: contentPaddingTop,
                 },
               ]}>
-              <View style={styles.scrollableContent}>
+              <ScrollView
+                style={styles.scrollableContent}
+                showsVerticalScrollIndicator={false}
+                alwaysBounceVertical={false}>
                 {isCurrentPack() && (
                   <View
                     style={[
@@ -483,7 +511,7 @@ const SoundPackDetailScreen: React.FC = () => {
                     />
                   </View>
                 </View>
-              </View>
+              </ScrollView>
               <View
                 style={[
                   styles.bottomButtonContainer,

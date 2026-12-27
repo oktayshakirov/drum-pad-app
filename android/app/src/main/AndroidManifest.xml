@@ -5,7 +5,11 @@
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- enableOnBackInvokedCallback="false": with target API 36, Android 16 no
+         longer tells this React Native version about the back button, and every
+         "back" closes the app. Can go with React Native 0.81. -->
     <application
+      android:enableOnBackInvokedCallback="false"
       android:name=".MainApplication"
       android:label="@string/app_name"
       android:icon="@mipmap/ic_launcher"

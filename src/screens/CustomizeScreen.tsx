@@ -7,6 +7,7 @@ import {
   ImageBackground,
   Alert,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useRoute, useNavigation} from '@react-navigation/native';
@@ -24,12 +25,17 @@ import {brightenColor} from '../utils/colorUtils';
 import {triggerPlatformHaptic} from '../utils/haptics';
 import {getResponsiveSize} from '../utils/deviceUtils';
 
+const DraggableList =
+  Platform.OS === 'android' ? DraggableListAndroid : DraggableListIOS;
+
 const CustomizeScreen: React.FC = () => {
   const route = useRoute<RouteProp<RootStackParamList, 'Customize'>>();
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
   const {packId} = route.params;
   const [customPads, setCustomPads] = useState<any[]>([]);
   const [hasChanges, setHasChanges] = useState(false);
+  const [listHeight, setListHeight] = useState(0);
+  const isShortScreen = useWindowDimensions().height < 700;
 
   const pack = soundPacks[packId];
 
@@ -44,8 +50,12 @@ const CustomizeScreen: React.FC = () => {
   const closeButtonFontSize = getResponsiveSize(16, 20);
   const instructionsPaddingH = getResponsiveSize(20, 32);
   const instructionsTextFontSize = getResponsiveSize(14, 22); // Increased tablet size from 18 to 22
-  const instructionsLargeMarginBottom = getResponsiveSize(30, 40);
-  const instructionsSmallMarginBottom = getResponsiveSize(50, 70);
+  const instructionsLargeMarginBottom = isShortScreen
+    ? 0
+    : getResponsiveSize(30, 40);
+  const instructionsSmallMarginBottom = isShortScreen
+    ? 0
+    : getResponsiveSize(50, 70);
   const padItemBorderRadius = getResponsiveSize(10, 16);
   const padItemPadding = getResponsiveSize(8, 12);
   const iconSize = getResponsiveSize(32, 44);
@@ -68,7 +78,6 @@ const CustomizeScreen: React.FC = () => {
   const saveButtonPaddingH = getResponsiveSize(20, 36);
   const saveButtonRadius = getResponsiveSize(20, 30);
   const saveButtonFontSize = getResponsiveSize(16, 22);
-  const channelIndicatorSize = getResponsiveSize(20, 28);
   const channelIndicatorRadius = getResponsiveSize(10, 14);
   const channelTextFontSize = getResponsiveSize(10, 14);
   const channelIndicatorMarginLeft = getResponsiveSize(5, 8);
@@ -107,6 +116,14 @@ const CustomizeScreen: React.FC = () => {
     Alert.alert('Success', 'Changes saved successfully!');
   };
 
+  const handleDone = async (): Promise<void> => {
+    triggerPlatformHaptic('selection');
+    if (hasChanges) {
+      await saveCustomOrder(customPads);
+    }
+    navigation.goBack();
+  };
+
   const handleReorder = useCallback(
     (fromIndex: number, toIndex: number) => {
       const newOrder = [...customPads];
@@ -138,6 +155,137 @@ const CustomizeScreen: React.FC = () => {
     );
   };
 
+  const renderPad = (
+    item: any,
+    index: number,
+    itemSize: number,
+  ): React.ReactElement => {
+    // 24 pads on a short screen leave little room for each one
+    const compact = itemSize < 80;
+    const padIconSize = compact ? Math.floor(itemSize * 0.32) : iconSize;
+    const badgeSize = compact ? 16 : positionIndicatorSize;
+    const IconComponent = iconMap[item.icon];
+    const isLargePack = customPads.length === 24;
+    const channel = isLargePack ? (index < 12 ? 'A' : 'B') : null;
+    const brighterColor = brightenColor(item.color, 0.9);
+
+    return (
+      <View
+        style={[
+          styles.padItem,
+          {
+            backgroundColor: item.color,
+            borderRadius: padItemBorderRadius,
+          },
+        ]}>
+        <View
+          style={[styles.padContent, {padding: compact ? 4 : padItemPadding}]}>
+          <View style={styles.padHeader}>
+            <View style={styles.badgeContainer}>
+              <View
+                style={[
+                  styles.positionIndicator,
+                  {
+                    width: badgeSize,
+                    height: badgeSize,
+                    borderRadius: positionIndicatorRadius,
+                  },
+                ]}>
+                <Text
+                  style={[
+                    styles.positionText,
+                    {fontSize: positionTextFontSize},
+                  ]}>
+                  {index + 1}
+                </Text>
+              </View>
+              {channel && (
+                <View
+                  style={[
+                    styles.channelIndicator,
+                    {
+                      width: badgeSize,
+                      height: badgeSize,
+                      borderRadius: channelIndicatorRadius,
+                      marginLeft: channelIndicatorMarginLeft,
+                    },
+                  ]}>
+                  <Text
+                    style={[
+                      styles.channelText,
+                      {fontSize: channelTextFontSize},
+                    ]}>
+                    {channel}
+                  </Text>
+                </View>
+              )}
+            </View>
+            <View style={styles.dragHandle}>
+              <View
+                style={[
+                  styles.dragDot,
+                  {
+                    width: dragDotSize,
+                    height: dragDotSize,
+                    borderRadius: dragDotRadius,
+                    marginVertical: dragDotMarginV,
+                  },
+                ]}
+              />
+              <View
+                style={[
+                  styles.dragDot,
+                  {
+                    width: dragDotSize,
+                    height: dragDotSize,
+                    borderRadius: dragDotRadius,
+                    marginVertical: dragDotMarginV,
+                  },
+                ]}
+              />
+              <View
+                style={[
+                  styles.dragDot,
+                  {
+                    width: dragDotSize,
+                    height: dragDotSize,
+                    borderRadius: dragDotRadius,
+                    marginVertical: dragDotMarginV,
+                  },
+                ]}
+              />
+            </View>
+          </View>
+
+          <View style={styles.padCenter}>
+            {IconComponent && (
+              <IconComponent
+                width={padIconSize}
+                height={padIconSize}
+                fill={brighterColor}
+                style={[
+                  styles.icon,
+                  {marginBottom: compact ? 1 : iconMarginBottom},
+                ]}
+              />
+            )}
+            <Text
+              style={[
+                styles.padTitle,
+                {
+                  color: brighterColor,
+                  fontSize: compact ? 10 : padTitleFontSize,
+                },
+              ]}
+              numberOfLines={compact ? 1 : 2}>
+              {item.title}
+            </Text>
+          </View>
+        </View>
+      </View>
+    );
+  };
+
   return (
     <View style={styles.absoluteFill}>
       <ImageBackground
@@ -166,10 +314,7 @@ const CustomizeScreen: React.FC = () => {
                 Customize {pack.name}
               </Text>
               <TouchableOpacity
-                onPress={() => {
-                  triggerPlatformHaptic('selection');
-                  navigation.goBack();
-                }}
+                onPress={handleDone}
                 style={[
                   styles.closeButton,
                   {
@@ -208,266 +353,17 @@ const CustomizeScreen: React.FC = () => {
             </View>
           </View>
 
-          <View style={styles.draggableListContainer}>
-            {Platform.OS === 'android' ? (
-              <DraggableListAndroid
-                data={customPads}
-                renderItem={(item, index) => {
-                  const IconComponent = iconMap[item.icon];
-                  const isLargePack = customPads.length === 24;
-                  const channel = isLargePack ? (index < 12 ? 'A' : 'B') : null;
-                  const brighterColor = brightenColor(item.color, 0.9);
-
-                  return (
-                    <View
-                      style={[
-                        styles.padItem,
-                        {
-                          backgroundColor: item.color,
-                          borderRadius: padItemBorderRadius,
-                        },
-                      ]}>
-                      <View
-                        style={[styles.padContent, {padding: padItemPadding}]}>
-                        <View style={styles.padHeader}>
-                          <View style={styles.badgeContainer}>
-                            <View
-                              style={[
-                                styles.positionIndicator,
-                                {
-                                  width: positionIndicatorSize,
-                                  height: positionIndicatorSize,
-                                  borderRadius: positionIndicatorRadius,
-                                },
-                              ]}>
-                              <Text
-                                style={[
-                                  styles.positionText,
-                                  {fontSize: positionTextFontSize},
-                                ]}>
-                                {index + 1}
-                              </Text>
-                            </View>
-                            {channel && (
-                              <View
-                                style={[
-                                  styles.channelIndicator,
-                                  {
-                                    width: channelIndicatorSize,
-                                    height: channelIndicatorSize,
-                                    borderRadius: channelIndicatorRadius,
-                                    marginLeft: channelIndicatorMarginLeft,
-                                  },
-                                ]}>
-                                <Text
-                                  style={[
-                                    styles.channelText,
-                                    {fontSize: channelTextFontSize},
-                                  ]}>
-                                  {channel}
-                                </Text>
-                              </View>
-                            )}
-                          </View>
-                          <View style={styles.dragHandle}>
-                            <View
-                              style={[
-                                styles.dragDot,
-                                {
-                                  width: dragDotSize,
-                                  height: dragDotSize,
-                                  borderRadius: dragDotRadius,
-                                  marginVertical: dragDotMarginV,
-                                },
-                              ]}
-                            />
-                            <View
-                              style={[
-                                styles.dragDot,
-                                {
-                                  width: dragDotSize,
-                                  height: dragDotSize,
-                                  borderRadius: dragDotRadius,
-                                  marginVertical: dragDotMarginV,
-                                },
-                              ]}
-                            />
-                            <View
-                              style={[
-                                styles.dragDot,
-                                {
-                                  width: dragDotSize,
-                                  height: dragDotSize,
-                                  borderRadius: dragDotRadius,
-                                  marginVertical: dragDotMarginV,
-                                },
-                              ]}
-                            />
-                          </View>
-                        </View>
-
-                        <View style={styles.padCenter}>
-                          {IconComponent && (
-                            <IconComponent
-                              width={iconSize}
-                              height={iconSize}
-                              fill={brighterColor}
-                              style={[
-                                styles.icon,
-                                {marginBottom: iconMarginBottom},
-                              ]}
-                            />
-                          )}
-                          <Text
-                            style={[
-                              styles.padTitle,
-                              {
-                                color: brighterColor,
-                                fontSize: padTitleFontSize,
-                              },
-                            ]}
-                            numberOfLines={2}>
-                            {item.title}
-                          </Text>
-                        </View>
-                      </View>
-                    </View>
-                  );
-                }}
-                onReorder={handleReorder}
-                keyExtractor={item => item.id}
-                style={styles.content}
-              />
-            ) : (
-              <DraggableListIOS
-                data={customPads}
-                renderItem={(item, index) => {
-                  const IconComponent = iconMap[item.icon];
-                  const isLargePack = customPads.length === 24;
-                  const channel = isLargePack ? (index < 12 ? 'A' : 'B') : null;
-                  const brighterColor = brightenColor(item.color, 0.9);
-
-                  return (
-                    <View
-                      style={[
-                        styles.padItem,
-                        {
-                          backgroundColor: item.color,
-                          borderRadius: padItemBorderRadius,
-                        },
-                      ]}>
-                      <View
-                        style={[styles.padContent, {padding: padItemPadding}]}>
-                        <View style={styles.padHeader}>
-                          <View style={styles.badgeContainer}>
-                            <View
-                              style={[
-                                styles.positionIndicator,
-                                {
-                                  width: positionIndicatorSize,
-                                  height: positionIndicatorSize,
-                                  borderRadius: positionIndicatorRadius,
-                                },
-                              ]}>
-                              <Text
-                                style={[
-                                  styles.positionText,
-                                  {fontSize: positionTextFontSize},
-                                ]}>
-                                {index + 1}
-                              </Text>
-                            </View>
-                            {channel && (
-                              <View
-                                style={[
-                                  styles.channelIndicator,
-                                  {
-                                    width: channelIndicatorSize,
-                                    height: channelIndicatorSize,
-                                    borderRadius: channelIndicatorRadius,
-                                    marginLeft: channelIndicatorMarginLeft,
-                                  },
-                                ]}>
-                                <Text
-                                  style={[
-                                    styles.channelText,
-                                    {fontSize: channelTextFontSize},
-                                  ]}>
-                                  {channel}
-                                </Text>
-                              </View>
-                            )}
-                          </View>
-                          <View style={styles.dragHandle}>
-                            <View
-                              style={[
-                                styles.dragDot,
-                                {
-                                  width: dragDotSize,
-                                  height: dragDotSize,
-                                  borderRadius: dragDotRadius,
-                                  marginVertical: dragDotMarginV,
-                                },
-                              ]}
-                            />
-                            <View
-                              style={[
-                                styles.dragDot,
-                                {
-                                  width: dragDotSize,
-                                  height: dragDotSize,
-                                  borderRadius: dragDotRadius,
-                                  marginVertical: dragDotMarginV,
-                                },
-                              ]}
-                            />
-                            <View
-                              style={[
-                                styles.dragDot,
-                                {
-                                  width: dragDotSize,
-                                  height: dragDotSize,
-                                  borderRadius: dragDotRadius,
-                                  marginVertical: dragDotMarginV,
-                                },
-                              ]}
-                            />
-                          </View>
-                        </View>
-
-                        <View style={styles.padCenter}>
-                          {IconComponent && (
-                            <IconComponent
-                              width={iconSize}
-                              height={iconSize}
-                              fill={brighterColor}
-                              style={[
-                                styles.icon,
-                                {marginBottom: iconMarginBottom},
-                              ]}
-                            />
-                          )}
-                          <Text
-                            style={[
-                              styles.padTitle,
-                              {
-                                color: brighterColor,
-                                fontSize: padTitleFontSize,
-                              },
-                            ]}
-                            numberOfLines={2}>
-                            {item.title}
-                          </Text>
-                        </View>
-                      </View>
-                    </View>
-                  );
-                }}
-                onReorder={handleReorder}
-                keyExtractor={item => item.id}
-                style={styles.content}
-              />
-            )}
+          <View
+            style={styles.draggableListContainer}
+            onLayout={event => setListHeight(event.nativeEvent.layout.height)}>
+            <DraggableList
+              data={customPads}
+              renderItem={renderPad}
+              onReorder={handleReorder}
+              keyExtractor={item => item.id}
+              maxHeight={listHeight}
+              style={styles.content}
+            />
           </View>
 
           <View style={styles.footerSection}>
@@ -497,7 +393,9 @@ const CustomizeScreen: React.FC = () => {
                   style={[
                     styles.resetButtonText,
                     {fontSize: resetButtonFontSize},
-                  ]}>
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit>
                   Reset to Original
                 </Text>
               </TouchableOpacity>
@@ -520,7 +418,9 @@ const CustomizeScreen: React.FC = () => {
                   style={[
                     styles.saveButtonText,
                     {fontSize: saveButtonFontSize},
-                  ]}>
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit>
                   Save Changes
                 </Text>
               </TouchableOpacity>

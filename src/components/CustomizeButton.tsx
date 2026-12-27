@@ -26,6 +26,7 @@ const CustomizeButton = forwardRef<CustomizeButtonRef, CustomizeButtonProps>(
     return (
       <ControlsButton
         ref={buttonRef}
+        accessibilityLabel="Customize pads"
         variant="default"
         iconSrc={require('../assets/images/pad-settings.png')}
         size={buttonSize}

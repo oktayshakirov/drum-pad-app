@@ -13,11 +13,13 @@ import RevenueCatUI, {
 import {
   configureRevenueCat,
   getCustomerInfo,
+  canOpenPaywall,
   restorePurchases,
   hasLifetimeEntitlement,
   type RevenueCatError,
 } from '../services/revenueCat';
 import {ENTITLEMENT_LIFETIME} from '../constants/revenueCat';
+import {whileOwnScreen} from '../components/ads/ownScreen';
 
 export interface UseRevenueCatResult {
   /** User owns the lifetime entitlement (all packs + no ads). */
@@ -90,26 +92,31 @@ function useRevenueCatImpl(): UseRevenueCatResult {
   }, [isAvailable, fetchCustomerInfo]);
 
   const showPaywall = useCallback(async () => {
-    if (!isAvailable) {
+    if (!isAvailable || !(await canOpenPaywall())) {
       return;
     }
     try {
-      await RevenueCatUI.presentPaywall({displayCloseButton: true});
+      await whileOwnScreen('paywall', () =>
+        RevenueCatUI.presentPaywall({displayCloseButton: true}),
+      );
       await fetchCustomerInfo();
     } catch {
       await fetchCustomerInfo();
     }
   }, [isAvailable, fetchCustomerInfo]);
 
+  // Opens by itself on the pack list, so it stays quiet when paying is impossible.
   const showPaywallIfNeeded = useCallback(async (): Promise<boolean> => {
-    if (!isAvailable) {
+    if (!isAvailable || !(await canOpenPaywall(true))) {
       return false;
     }
     try {
-      const result = await RevenueCatUI.presentPaywallIfNeeded({
-        requiredEntitlementIdentifier: ENTITLEMENT_LIFETIME,
-        displayCloseButton: true,
-      });
+      const result = await whileOwnScreen('paywall', () =>
+        RevenueCatUI.presentPaywallIfNeeded({
+          requiredEntitlementIdentifier: ENTITLEMENT_LIFETIME,
+          displayCloseButton: true,
+        }),
+      );
       await fetchCustomerInfo();
       return result !== PAYWALL_RESULT.NOT_PRESENTED;
     } catch {

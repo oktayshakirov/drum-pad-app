@@ -34,6 +34,7 @@ interface ControlsButtonProps {
   disabled?: boolean;
   animation?: string;
   accentColor?: string;
+  accessibilityLabel?: string;
 }
 
 export interface ControlsButtonRef {
@@ -67,6 +68,7 @@ const ControlsButton = forwardRef<ControlsButtonRef, ControlsButtonProps>(
       disabled = false,
       animation,
       accentColor,
+      accessibilityLabel,
     },
     ref,
   ) => {
@@ -273,6 +275,11 @@ const ControlsButton = forwardRef<ControlsButtonRef, ControlsButtonProps>(
           onPressOut={handlePressOut}
           hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel={
+            accessibilityLabel ??
+            (variant === 'play' ? (isPlaying ? 'Stop' : 'Play') : label)
+          }
           disabled={disabled}>
           {content}
         </TouchableOpacity>

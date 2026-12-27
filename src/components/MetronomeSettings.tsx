@@ -177,6 +177,7 @@ const MetronomeSettings: React.FC<MetronomeSettingsProps> = ({
             </Text>
             <View style={styles.buttonControlContainer}>
               <ControlsButton
+                accessibilityLabel="Slower"
                 variant="control"
                 symbol="-"
                 size={getResponsiveSize(60, 90)}
@@ -195,6 +196,7 @@ const MetronomeSettings: React.FC<MetronomeSettingsProps> = ({
                 {bpm}
               </Text>
               <ControlsButton
+                accessibilityLabel="Faster"
                 variant="control"
                 symbol="+"
                 size={getResponsiveSize(60, 90)}
@@ -243,6 +245,7 @@ const MetronomeSettings: React.FC<MetronomeSettingsProps> = ({
             </Text>
             <View style={styles.buttonControlContainer}>
               <ControlsButton
+                accessibilityLabel="Quieter"
                 variant="control"
                 symbol="-"
                 size={getResponsiveSize(60, 90)}
@@ -258,6 +261,7 @@ const MetronomeSettings: React.FC<MetronomeSettingsProps> = ({
                 {(metronomeVolume * 100).toFixed(0)}%
               </Text>
               <ControlsButton
+                accessibilityLabel="Louder"
                 variant="control"
                 symbol="+"
                 size={getResponsiveSize(60, 90)}
@@ -283,6 +287,7 @@ const MetronomeSettings: React.FC<MetronomeSettingsProps> = ({
                 return (
                   <ControlsButton
                     key={option.key}
+                    accessibilityLabel={`${option.key} metronome`}
                     variant="default"
                     size={
                       isSelected

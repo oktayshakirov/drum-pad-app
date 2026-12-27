@@ -48,6 +48,36 @@ target 'ShapeBeatsApp' do
       :mac_catalyst_enabled => false
     )
     
+    # Xcode 26 / clang rejects fmt 11.0.2's `consteval` format-string checks
+    # ("call to consteval function ... is not a constant expression"), which
+    # breaks the React Native build. fmt fixed this in 11.1.0 but RN still pins
+    # 11.0.2. fmt's macro is computed unconditionally, so a -D flag can't
+    # override it - patch the vendored header to take the non-consteval path.
+    # Only relaxes compile-time format-string validation; no runtime effect.
+    fmt_base = File.join(installer.sandbox.root, 'fmt', 'include', 'fmt', 'base.h')
+    if File.exist?(fmt_base)
+      contents = File.read(fmt_base)
+      marker = "#if FMT_USE_CONSTEVAL\n#  define FMT_CONSTEVAL consteval"
+      patched = "#if 0  // FMT_USE_CONSTEVAL - patched off for Xcode 26 clang\n#  define FMT_CONSTEVAL consteval"
+      if contents.include?(marker)
+        FileUtils.chmod('u+w', fmt_base)
+        File.write(fmt_base, contents.sub(marker, patched))
+        Pod::UI.puts "[Podfile] Patched fmt/base.h to disable consteval"
+      end
+    end
+
+    # react-native-audio-api 0.8.4 uses size_t without including its header.
+    # Older Xcodes pulled it in by chance, Xcode 26 does not.
+    audio_constants = File.join(__dir__, '..', 'node_modules', 'react-native-audio-api',
+                                'common', 'cpp', 'audioapi', 'core', 'Constants.h')
+    if File.exist?(audio_constants)
+      contents = File.read(audio_constants)
+      unless contents.include?('#include <cstddef>')
+        File.write(audio_constants, contents.sub('#include <cmath>', "#include <cmath>\n#include <cstddef>"))
+        Pod::UI.puts "[Podfile] Added <cstddef> to react-native-audio-api Constants.h"
+      end
+    end
+
     # Fix for react-native-audio-api Ogg Vorbis linking issues
     installer.pods_project.targets.each do |target|
       if target.name == 'ShapeBeatsApp'

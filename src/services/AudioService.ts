@@ -12,6 +12,17 @@ import type {
 
 const LOG_PREFIX = 'AudioService:';
 
+// Every engine ever made stays in this list on purpose. When JavaScript throws
+// one away, react-native-audio-api 0.8 calls Java from a thread that may not do
+// that, and Android closes the app ("Unable to retrieve jni environment").
+const keptEngines: AudioContext[] = [];
+
+function createEngine(): AudioContext {
+  const engine = new AudioContext();
+  keptEngines.push(engine);
+  return engine;
+}
+
 class AudioService {
   private audioContext: AudioContext | null;
   private metronomeState: MetronomeState;
@@ -20,6 +31,11 @@ class AudioService {
   private soundListeners: Set<(event: SoundEvent) => void> = new Set();
   private playInstanceCounter: number = 0;
   private needsAudioRecovery: boolean = false;
+  private audioRecovery: Promise<void> | null = null;
+  // Counts up with every start and stop, so a request that was still loading
+  // can see that it is no longer wanted.
+  private metronomeRequest: number = 0;
+  private demoRequest: number = 0;
 
   constructor() {
     this.audioContext = null;
@@ -54,13 +70,47 @@ class AudioService {
     };
   }
 
-  setAudioContext(audioContext: AudioContext) {
-    this.audioContext = audioContext;
-    this.needsAudioRecovery = false;
-    this._initializeMetronomeGainNode();
+  /**
+   * The app's one engine. On Android the back button removes the screens but
+   * not this service, so opening the app again gets the same engine back.
+   */
+  openEngine(): AudioContext {
+    if (!this.audioContext || this.audioContext.state === 'closed') {
+      this.audioContext = createEngine();
+      this.needsAudioRecovery = false;
+      this._initializeMetronomeGainNode();
+    }
+    return this.audioContext;
   }
 
-  /** Call after setAudioContext on Android before loading/decoding audio (cold start / Play builds). */
+  /**
+   * Android: call when the app is left. A running engine keeps the phone awake
+   * even when it plays nothing, and its clock runs on, so the metronome would
+   * play all the missed beats at once on return. The metronome and a demo go
+   * on where they were; a pad doesn't, its rest would sound out of nowhere.
+   */
+  async pauseEngine(): Promise<void> {
+    try {
+      this._stopPads();
+      if (this.audioContext?.state === 'running') {
+        await this.audioContext.suspend();
+      }
+    } catch (error) {
+      console.warn(`${LOG_PREFIX} Error pausing the engine:`, error);
+    }
+  }
+
+  async resumeEngine(): Promise<void> {
+    try {
+      if (this.audioContext?.state === 'suspended') {
+        await this.audioContext.resume();
+      }
+    } catch (error) {
+      console.warn(`${LOG_PREFIX} Error resuming the engine:`, error);
+    }
+  }
+
+  /** Call after openEngine on Android before loading/decoding audio (cold start / Play builds). */
   async waitForAndroidAudioReady(): Promise<void> {
     if (Platform.OS !== 'android' || !this.audioContext) {
       return;
@@ -124,19 +174,8 @@ class AudioService {
       return false;
     }
 
-    const loadPromises = soundNames.map(async (name: string) => {
-      const moduleId = getSoundModuleId(soundPack, name);
-      const buffer = await this._loadAndDecodeSound(
-        moduleId,
-        `${soundPack}/${name}`,
-      );
-      if (buffer) {
-        this.soundPackState.soundBuffers.set(name, buffer);
-      }
-    });
-
     try {
-      await Promise.all(loadPromises);
+      await this._loadPackSounds(soundPack);
       return true;
     } catch (error) {
       console.error(
@@ -145,6 +184,24 @@ class AudioService {
       );
       return false;
     }
+  }
+
+  private async _loadPackSounds(soundPack: string): Promise<void> {
+    await Promise.all(
+      getAvailableSoundNames(soundPack).map(async (name: string) => {
+        if (this.soundPackState.soundBuffers.has(name)) {
+          return;
+        }
+        const buffer = await this._loadAndDecodeSound(
+          getSoundModuleId(soundPack, name),
+          `${soundPack}/${name}`,
+        );
+        // Packs share sound names, so a late sound must not end up in the next pack
+        if (buffer && this.soundPackState.currentPack === soundPack) {
+          this.soundPackState.soundBuffers.set(name, buffer);
+        }
+      }),
+    );
   }
 
   onSoundEvent(listener: (event: SoundEvent) => void) {
@@ -168,17 +225,28 @@ class AudioService {
   }
 
   async recoverFromVideoAdAudioIssue(): Promise<void> {
+    if (!this.audioRecovery) {
+      this.audioRecovery = this._rebuildAudio().finally(() => {
+        this.audioRecovery = null;
+      });
+    }
+    return this.audioRecovery;
+  }
+
+  private async _rebuildAudio(): Promise<void> {
     if (!this.audioContext) {
       return;
     }
 
     try {
-      await this.stopMetronome();
+      const {isPlaying, onTickCallback, bpm, currentSound, volume} =
+        this.metronomeState;
 
       await this.stopAllSounds();
+      const request = this.metronomeRequest;
 
       const oldContext = this.audioContext;
-      this.audioContext = new AudioContext();
+      this.audioContext = createEngine();
 
       this.soundPackState.soundBuffers.clear();
 
@@ -192,6 +260,20 @@ class AudioService {
 
       await oldContext.close();
       this.needsAudioRecovery = false;
+
+      // Load the whole pack again right away. Otherwise every pad is late the
+      // first time it is hit after an ad.
+      if (this.soundPackState.currentPack) {
+        this._loadPackSounds(this.soundPackState.currentPack).catch(error => {
+          console.warn(`${LOG_PREFIX} Error reloading sounds:`, error);
+        });
+      }
+
+      // Not if stop or start was pressed while the engine was being rebuilt:
+      // the metronome would tick on with its button showing "play".
+      if (isPlaying && onTickCallback && request === this.metronomeRequest) {
+        await this.startMetronome(bpm, onTickCallback, currentSound, volume);
+      }
     } catch (error) {
       console.error(
         `${LOG_PREFIX} Failed to recover from video ad audio issue:`,
@@ -310,20 +392,23 @@ class AudioService {
       return;
     }
 
+    const request = ++this.metronomeRequest;
+
     await this._ensureInitialized();
     await this._loadMetronomeSound(soundName);
 
     const buffer = this.metronomeState.soundBuffers.get(soundName);
-    if (!buffer) {
+    if (!buffer || request !== this.metronomeRequest) {
       return;
     }
 
-    await this.stopMetronome();
+    this._clearMetronome();
 
     this.metronomeState.bpm = bpm;
     this.metronomeState.onTickCallback = onTick;
     this.metronomeState.currentSound = soundName;
     this.metronomeState.isPlaying = true;
+    this.metronomeState.volume = volume;
 
     if (this.metronomeState.gainNode) {
       this.metronomeState.gainNode.gain.setValueAtTime(
@@ -334,6 +419,9 @@ class AudioService {
 
     if (this.audioContext!.state === 'suspended') {
       await this.audioContext!.resume();
+      if (request !== this.metronomeRequest) {
+        return;
+      }
     }
 
     this.metronomeState.nextBeatTime = this.audioContext!.currentTime + 0.1;
@@ -341,6 +429,11 @@ class AudioService {
   }
 
   async stopMetronome(): Promise<void> {
+    this.metronomeRequest++;
+    this._clearMetronome();
+  }
+
+  private _clearMetronome(): void {
     if (this.metronomeState.timerId) {
       clearTimeout(this.metronomeState.timerId);
       this.metronomeState.timerId = null;
@@ -362,6 +455,7 @@ class AudioService {
   }
 
   updateVolume(newVolume: number): void {
+    this.metronomeState.volume = newVolume;
     if (this.metronomeState.gainNode && this.audioContext) {
       this.metronomeState.gainNode.gain.setValueAtTime(
         newVolume,
@@ -377,6 +471,7 @@ class AudioService {
     }
   }
 
+  /** Resolves true only when the demo has played to its end. */
   async playDemo(packId: string): Promise<boolean | Promise<boolean>> {
     if (!packId) {
       return false;
@@ -385,9 +480,8 @@ class AudioService {
     await this._ensureInitialized();
 
     try {
-      if (this.demoState.activeSource) {
-        await this.stopDemo();
-      }
+      await this.stopDemo();
+      const request = this.demoRequest;
 
       const pack = (soundPacks as any)[packId];
       if (!pack?.demo) {
@@ -401,6 +495,13 @@ class AudioService {
 
       if (this.audioContext!.state === 'suspended') {
         await this.audioContext!.resume();
+      }
+
+      // Stopped, or another demo was started, while this one was loading.
+      // Like any stopped demo it never finishes, so the caller keeps waiting
+      // and does not reset the play button of the newer demo.
+      if (request !== this.demoRequest) {
+        return new Promise<boolean>(() => {});
       }
 
       const source = this.audioContext!.createBufferSource();
@@ -434,6 +535,7 @@ class AudioService {
   }
 
   async stopDemo(): Promise<void> {
+    this.demoRequest++;
     if (this.demoState.activeSource) {
       try {
         this.demoState.activeSource.stop();
@@ -452,7 +554,10 @@ class AudioService {
   async stopAllSounds(): Promise<void> {
     await this.stopMetronome();
     await this.stopDemo();
+    this._stopPads();
+  }
 
+  private _stopPads(): void {
     this.soundPackState.activeGroupSources.forEach(source => {
       try {
         source.stop();
@@ -630,6 +735,10 @@ class AudioService {
     if (this.audioContext) {
       this.metronomeState.gainNode = this.audioContext.createGain();
       this.metronomeState.gainNode.connect(this.audioContext.destination);
+      this.metronomeState.gainNode.gain.setValueAtTime(
+        this.metronomeState.volume,
+        this.audioContext.currentTime,
+      );
     }
   }
 

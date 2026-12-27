@@ -21,6 +21,7 @@ import Animated, {
 import {getResponsiveSize} from '../utils/deviceUtils';
 
 const ITEM_MARGIN = 6;
+const VERTICAL_PADDING = 10;
 
 interface DraggableItemProps {
   item: any;
@@ -29,7 +30,11 @@ interface DraggableItemProps {
   onDragStart: (index: number) => void;
   onDragEnd: (index: number) => void;
   onHover: (index: number, translationY: number, translationX: number) => void;
-  renderItem: (item: any, index: number) => React.ReactElement;
+  renderItem: (
+    item: any,
+    index: number,
+    itemSize: number,
+  ) => React.ReactElement;
   itemSize: number;
 }
 
@@ -126,7 +131,7 @@ const DraggableItem: React.FC<DraggableItemProps> = ({
               }
               onDragStart(index);
             }}>
-            {renderItem(item, index)}
+            {renderItem(item, index, itemSize)}
           </TouchableOpacity>
         </Animated.View>
       </GestureDetector>
@@ -136,9 +141,15 @@ const DraggableItem: React.FC<DraggableItemProps> = ({
 
 interface DraggableListProps {
   data: any[];
-  renderItem: (item: any, index: number) => React.ReactElement;
+  renderItem: (
+    item: any,
+    index: number,
+    itemSize: number,
+  ) => React.ReactElement;
   onReorder: (fromIndex: number, toIndex: number) => void;
   keyExtractor: (item: any, index: number) => string;
+  /** Room for the whole list; the pads get smaller when they would not fit */
+  maxHeight?: number;
   style?: any;
 }
 
@@ -147,6 +158,7 @@ const DraggableListIOS: React.FC<DraggableListProps> = ({
   renderItem,
   onReorder,
   keyExtractor,
+  maxHeight,
   style,
 }) => {
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
@@ -178,6 +190,12 @@ const DraggableListIOS: React.FC<DraggableListProps> = ({
     const totalMarginWidth = (3 - 1) * ITEM_MARGIN;
     const baseItemSize = Math.floor((availableWidth - totalMarginWidth) / 3);
     itemSize = getResponsiveSize(baseItemSize, Math.floor(baseItemSize * 0.8));
+  }
+
+  if (maxHeight && numItems > 0) {
+    const rows = Math.ceil(numItems / columns);
+    const available = maxHeight - 2 * VERTICAL_PADDING;
+    itemSize = Math.min(itemSize, Math.floor(available / rows) - ITEM_MARGIN);
   }
 
   const handleDragStart = useCallback((index: number) => {
@@ -234,8 +252,8 @@ const DraggableListIOS: React.FC<DraggableListProps> = ({
 
         let closestIndex = draggingIndex;
         let minDistance = Infinity;
-        const threshold =
-          Platform.OS === 'android' ? itemSize * 0.4 : itemSize * 0.2;
+        // Wide enough that a pad dropped between two places takes the nearer one
+        const threshold = itemSize * 0.75;
 
         for (let i = 0; i < data.length; i++) {
           const distance = Math.sqrt(
@@ -296,7 +314,12 @@ const DraggableListIOS: React.FC<DraggableListProps> = ({
             style={[
               styles.gridContainer,
               {
-                width: screenDimensions.width,
+                // Exactly wide enough for the columns, so that smaller pads
+                // do not move up into the row above
+                width:
+                  columns * itemSize +
+                  (columns - 1) * ITEM_MARGIN +
+                  horizontalPadding,
                 paddingHorizontal: horizontalPadding / 2,
               },
             ]}>
@@ -321,7 +344,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 10,
+    paddingVertical: VERTICAL_PADDING,
   },
 
   gridContainer: {
